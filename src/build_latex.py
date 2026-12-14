@@ -1,12 +1,3 @@
-"""
-Rapport en anglais au format LaTeX (un seul fichier, a compiler sur Overleaf ou avec pdflatex).
-
-    python src/build_latex.py   ->   reports/yego_nice_report.tex
-
-Les graphiques sont dessines en pgfplots avec les donnees ecrites dans le .tex : aucune image a
-televerser. Les chiffres viennent de src/analysis.py, comme ceux de la note en francais.
-"""
-
 from __future__ import annotations
 
 import pathlib
@@ -23,11 +14,7 @@ MONTHS = ["January", "February", "March", "April", "May", "June", "July", "Augus
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
-# --- Mise en forme ---------------------------------------------------------
-
-
 def tex(s: str) -> str:
-    """Echappe les caracteres speciaux LaTeX d'un texte venant des donnees (noms de lieux)."""
     repl = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#",
             "_": r"\_", "{": r"\{", "}": r"\}", "~": r"\textasciitilde{}", "^": r"\^{}"}
     return "".join(repl.get(c, c) for c in str(s))
@@ -59,7 +46,6 @@ def names(df: pd.DataFrame) -> str:
 
 
 def names_by_town(df: pd.DataFrame) -> str:
-    """Comme names(), mais regroupe les zones d'une meme commune : "A, B and C (all in Town)"."""
     parts = [n.rsplit(" (", 1) for n in dict.fromkeys(df["name"])]
     towns = {p[1].rstrip(")") for p in parts if len(p) == 2}
     if len(towns) == 1 and all(len(p) == 2 for p in parts):
@@ -81,9 +67,6 @@ def fill(template: str, **values) -> str:
 
 
 HOUR_LABELS = ",".join(f"{h:02d}h" if h % 3 == 0 else "" for h in range(24))
-
-
-# --- Figures pgfplots ------------------------------------------------------
 
 
 def figure_fleet(p: pd.DataFrame, n_days: int) -> str:
@@ -153,9 +136,6 @@ def figure_timing(p: pd.DataFrame, n_days: int) -> str:
         m1=marker(y1), m2=marker(y2), m3=marker(y3), n_days=n_days)
 
 
-# --- Tableaux --------------------------------------------------------------
-
-
 def evenings_table(ev: pd.DataFrame) -> str:
     rows = "\n".join(
         f"    {short_day(r.evening)} & {r.peak_hour}h & {r.peak_departures} & {r.queue_at_peak:.0f} & "
@@ -207,9 +187,6 @@ def zone_table(tension: pd.DataFrame, surplus: pd.DataFrame, n_days: int) -> str
 """, rows="\n".join(rows))
 
 
-# --- Document --------------------------------------------------------------
-
-
 def render(k: dict) -> str:
     w, p, ev, cmp_ = k["window"], k["profile"], k["evenings"], k["compare"].set_index("city")
     n_days = k["n_days"]
@@ -220,7 +197,7 @@ def render(k: dict) -> str:
     t, s = k["tension"], k["surplus"]
     move_n = int(max(1, min(s["stock"].sum() - len(s), t["dep"].sum() - t["stock"].sum())))
     oa = k["out_of_area"]
-    oa = oa.sort_values("city", ascending=False)   # Nice d'abord
+    oa = oa.sort_values("city", ascending=False)
     oa_text = "; ".join(
         f"one {'Nice' if r.city == 'nice' else 'Barcelona'} scooter stayed disabled for "
         f"{r.days:.0f} days in {tex(r.place)}" for r in oa.itertuples())

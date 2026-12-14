@@ -1,5 +1,3 @@
--- Une ligne = une heure locale de la journee (0 a 23), avec un libelle et une periode.
-
 select
     h                                       as local_hour,
     lpad(cast(h as varchar), 2, '0') || 'h' as hour_label,

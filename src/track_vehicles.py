@@ -1,25 +1,3 @@
-"""
-Reconstitue un identifiant de vehicule stable a partir des snapshots GBFS.
-
-Probleme : YEGO regenere le bike_id a chaque requete (anonymisation), on ne peut donc pas
-suivre un vehicule par son identifiant.
-
-Constat sur les donnees : entre deux snapshots a 2 min d'intervalle, 99 % des vehicules ont
-un voisin a moins de 15 m dans le snapshot suivant (80 % exactement a la meme position ; le
-reste est du bruit GPS d'un vehicule a l'arret).
-
-Regle de suivi, entre deux snapshots consecutifs :
-  * paires candidates : meme type de vehicule, a moins de MATCH_RADIUS_M metres ;
-  * cout d'une paire : distance (m) + BATTERY_WEIGHT_M x ecart de batterie (points) ;
-  * affectation optimale un-pour-un (algorithme hongrois) par groupe de vehicules proches.
-Le simple "plus proche voisin reciproque" ne suffit pas : quand plusieurs scooters sont gares
-cote a cote, le bruit GPS echange les voisins et coupe a tort ~10 % des suivis.
-Un trou de collecte (> GAP_TOLERANCE_S) coupe tous les suivis : on ne sait pas ce qui s'est passe.
-
-Sortie : data/tracks/city=<ville>/tracks.parquet
-         (city, snapshot_ts, volatile_bike_id, track_id) -> jointure dans dbt.
-"""
-
 from __future__ import annotations
 
 import pathlib
@@ -37,14 +15,12 @@ RAW_GLOB = (ROOT / "data" / "raw" / "*" / "*" / "*.parquet").as_posix()
 OUT_DIR = ROOT / "data" / "tracks"
 
 MATCH_RADIUS_M = 15.0
-BATTERY_WEIGHT_M = 0.5  # 1 point de batterie d'ecart "coute" 0,5 m : simple departage
-# Seconde passe sur les restes : saut GPS plus large, mais batterie quasi identique.
+BATTERY_WEIGHT_M = 0.5
 JUMP_RADIUS_M = 150.0
 JUMP_MAX_BATTERY_DIFF = 2
 GAP_TOLERANCE_S = 360
 EARTH_RADIUS_M = 6_371_000
 
-# Emprises de service : identiques a stg_vehicle_snapshots (is_valid_position).
 BBOX = {
     "nice": (43.60, 43.80, 7.10, 7.40),
     "barcelona": (41.30, 41.50, 2.00, 2.30),
@@ -67,7 +43,6 @@ def load_city(city: str) -> pd.DataFrame:
 
 
 def to_xy(lat: np.ndarray, lon: np.ndarray, lat0: float) -> np.ndarray:
-    """Projection equirectangulaire locale, en metres (suffisant a l'echelle d'une ville)."""
     x = EARTH_RADIUS_M * np.radians(lon) * np.cos(np.radians(lat0))
     y = EARTH_RADIUS_M * np.radians(lat)
     return np.column_stack([x, y])
@@ -75,7 +50,6 @@ def to_xy(lat: np.ndarray, lon: np.ndarray, lat0: float) -> np.ndarray:
 
 def match(xy, types, batt, prev_xy, prev_types, prev_batt,
           radius=MATCH_RADIUS_M, max_batt_diff=np.inf) -> tuple[np.ndarray, np.ndarray]:
-    """Appariement un-pour-un entre snapshot courant et precedent. Renvoie (idx_cur, idx_prev)."""
     empty = np.array([], dtype=np.int64)
     if len(xy) == 0 or len(prev_xy) == 0:
         return empty, empty
@@ -87,7 +61,6 @@ def match(xy, types, batt, prev_xy, prev_types, prev_batt,
         return i, j
     cost = dist + BATTERY_WEIGHT_M * np.abs(batt[i] - prev_batt[j])
 
-    # Graphe biparti des paires candidates : on resout chaque groupe connexe separement.
     n_cur, n_prev = len(xy), len(prev_xy)
     graph = coo_matrix((np.ones(len(i)), (i, n_cur + j)), shape=(n_cur + n_prev,) * 2)
     _, labels = connected_components(graph, directed=False)
@@ -97,7 +70,7 @@ def match(xy, types, batt, prev_xy, prev_types, prev_batt,
     order = np.argsort(comp, kind="stable")
     bounds = np.flatnonzero(np.diff(comp[order])) + 1
     for edges in np.split(order, bounds):
-        if len(edges) == 1:  # cas tres majoritaire : un seul candidat
+        if len(edges) == 1:
             out_i.append(i[edges]); out_j.append(j[edges])
             continue
         ci, ri = np.unique(i[edges], return_inverse=True)
@@ -121,7 +94,7 @@ def track_city(city: str) -> pd.DataFrame:
     track_ids = np.empty(len(df), dtype=np.int64)
     next_id = 0
 
-    prev = None  # (ts, xy, types, batt, ids)
+    prev = None
     for ts, rows in df.groupby("snapshot_ts", sort=True).indices.items():
         xy = to_xy(lat[rows], lon[rows], lat0)
         types, batt = all_types[rows], all_batt[rows]
@@ -131,7 +104,6 @@ def track_city(city: str) -> pd.DataFrame:
             p_xy, p_types, p_batt, p_ids = prev[1:]
             cur, prv = match(xy, types, batt, p_xy, p_types, p_batt)
             ids[cur] = p_ids[prv]
-            # Seconde passe sur les vehicules restes sans partenaire des deux cotes.
             rc = np.setdiff1d(np.arange(len(xy)), cur)
             rp = np.setdiff1d(np.arange(len(p_xy)), prv)
             c2, p2 = match(xy[rc], types[rc], batt[rc], p_xy[rp], p_types[rp], p_batt[rp],

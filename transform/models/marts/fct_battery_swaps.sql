@@ -1,11 +1,3 @@
--- Changements de batterie detectes : meme vehicule (track_id), batterie qui remonte d'au moins
--- swap_min_gain points d'un snapshot au suivant. Les scooters YEGO ne se rechargent pas sur la
--- voirie : une telle hausse est une intervention terrain.
---
--- is_confirmed : le vehicule etait desactive juste avant (cas typique : desactive sous 15 %,
--- batterie changee, reactive) ou n'a pas bouge de plus de swap_max_move_m metres. Les autres
--- cas peuvent etre deux vehicules differents gares au meme endroit.
-
 with obs as (
     select
         city,

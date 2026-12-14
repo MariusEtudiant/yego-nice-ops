@@ -1,8 +1,3 @@
--- Offre et demande par zone (~500 m) et par heure de la journee, pour une journee moyenne.
---   avg_available       : vehicules disponibles en moyenne (une zone vide dans un snapshot compte 0)
---   departures_per_day  : departs observes (proxy de la demande, inclut les retraits Operations)
---   arrivals_per_day    : arrivees observees (fins de location, depots Operations)
-
 with hours as (
     select
         city,

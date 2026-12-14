@@ -1,14 +1,3 @@
--- Une ligne = une periode d'attente d'un scooter desactive faute de batterie (sous le seuil),
--- de sa premiere observation dans cet etat jusqu'a sa sortie de la file.
---
--- Issue de l'attente :
---   swapped  : batterie changee sur place (la batterie remonte d'au moins swap_min_gain points) ;
---   left     : le scooter disparait du flux (recupere par une camionnette, ou suivi perdu) ;
---   ongoing  : encore en attente au dernier releve (censure a droite) ;
---   other    : sortie de l'etat sans changement de batterie (reactivation, autre motif).
--- Une attente commencee au premier releve ou juste apres un trou de collecte a un debut inconnu
--- (left_censored) : sa duree est sous-estimee.
-
 with obs as (
     select
         city,
@@ -45,7 +34,6 @@ episodes as (
         min(snapshot_at_local)                                                as start_local,
         arg_min(zone_id, snapshot_ts)                                         as zone_id,
         min(battery_pct)                                                      as min_battery_pct,
-        -- Valeurs de l'observation qui suit la derniere observation en attente.
         max(next_ts) filter (where not coalesce(next_waiting, false))         as exit_ts,
         max(next_battery_pct) filter (where not coalesce(next_waiting, false)) as exit_battery_pct,
         arg_max(battery_pct, snapshot_ts)                                     as last_battery_pct
@@ -79,7 +67,6 @@ select
         when e.exit_battery_pct - e.last_battery_pct >= {{ var("swap_min_gain") }} then 'swapped'
         else 'other'
     end                                                                   as outcome,
-    -- Duree d'attente : jusqu'au releve ou le scooter sort de la file (ou au dernier releve vu).
     (coalesce(e.exit_ts, e.end_ts) - e.start_ts) / 3600.0                 as wait_hours,
     f.is_first_snapshot
         or coalesce(f.seconds_since_previous, 0) > {{ var("gap_tolerance_s") }} as left_censored

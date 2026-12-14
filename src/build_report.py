@@ -1,12 +1,3 @@
-"""
-Note d'analyse operationnelle (1 page A4) a partir des marts dbt.
-
-    python src/build_report.py
-
-Sorties : reports/note_yego_nice.html et reports/note_yego_nice.pdf (impression via Edge headless).
-Les chiffres viennent de src/analysis.py, comme ceux du rapport en anglais.
-"""
-
 from __future__ import annotations
 
 import html
@@ -26,13 +17,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPORT_DIR = ROOT / "reports"
 EDGE = pathlib.Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
 
-# Palette (categorielle, ordre fixe) et encre, fond clair.
 BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#1baf7a"
 SURFACE, INK, INK_2, MUTED, GRID, AXIS = "#fcfcfb", "#0b0b0b", "#52514e", "#898781", "#e1e0d9", "#c3c2b7"
 JOURS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."]
-
-
-# --- Graphiques ------------------------------------------------------------
 
 
 def style_axes(ax) -> None:
@@ -73,7 +60,6 @@ def chart_fleet_state(p: pd.DataFrame) -> str:
 
 
 def chart_timing(p: pd.DataFrame) -> str:
-    """Departs et changements de batterie par heure : deux petits graphiques empiles, un seul axe chacun."""
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(3.4, 2.1), dpi=100, sharex=True,
                                  gridspec_kw={"height_ratios": [1.3, 1], "hspace": 0.45})
     fig.patch.set_facecolor(SURFACE)
@@ -87,9 +73,6 @@ def chart_timing(p: pd.DataFrame) -> str:
     return to_svg(fig)
 
 
-# --- Rendu -----------------------------------------------------------------
-
-
 def fr(x: float, d: int = 0) -> str:
     return f"{x:,.{d}f}".replace(",", " ").replace(".", ",")
 
@@ -99,7 +82,6 @@ def pct(x: float, d: int = 0) -> str:
 
 
 def names(df: pd.DataFrame) -> str:
-    """Liste des zones ; celles d'une meme commune sont regroupees : "A, B et C (Cagnes-sur-Mer)"."""
     parts = [n.rsplit(" (", 1) for n in dict.fromkeys(df["name"])]
     towns = {p[1].rstrip(")") for p in parts if len(p) == 2}
     grouped = len(parts) > 1 and len(towns) == 1 and all(len(p) == 2 for p in parts)

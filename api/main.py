@@ -1,12 +1,3 @@
-"""
-API de lecture du produit data YEGO : flotte, zones et changements de batterie, servie a partir
-des tables Parquet du schema en etoile (data/bi/). Sert aussi la page web (web/index.html).
-
-    uvicorn api.main:app --reload
-    -> http://127.0.0.1:8000        page web
-    -> http://127.0.0.1:8000/docs   documentation OpenAPI
-"""
-
 import pathlib
 from typing import Literal
 
@@ -19,7 +10,6 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 BI = ROOT / "data" / "bi"
 WEB = ROOT / "web"
 
-# Seuils de statut d'une zone a une heure donnee (vehicules disponibles en moyenne, departs par jour).
 SHORTAGE_MAX_AVAILABLE = 1.0
 SHORTAGE_MIN_DEPARTURES = 1.0
 SURPLUS_MIN_AVAILABLE = 5.0
@@ -36,7 +26,7 @@ CON = connect()
 
 
 def rows(sql: str, params: list | None = None) -> list[dict]:
-    cur = CON.cursor()  # un curseur par requete : la connexion DuckDB n'est pas partagee entre threads
+    cur = CON.cursor()
     cur.execute(sql, params or [])
     cols = [d[0] for d in cur.description]
     return [dict(zip(cols, r)) for r in cur.fetchall()]

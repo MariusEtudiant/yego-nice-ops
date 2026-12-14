@@ -1,17 +1,3 @@
-"""
-YEGO Nice - Operations Monitor : collecteur GBFS.
-
-Capture le flux GBFS free-floating de YEGO (Nice, et Barcelone en comparaison) et stocke
-chaque snapshot en Parquet partitionne par ville et par jour. Concu pour tourner sans surveillance pendant
-plusieurs jours : il ne doit JAMAIS crasher sur une erreur reseau.
-
-Usage :
-    python collector.py              # une seule capture (test)
-    python collector.py --loop       # boucle infinie, toutes les INTERVAL secondes
-    python collector.py --loop --interval 120
-    python collector.py --loop --minutes 55 --merge --out-dir store/data   # une heure, GitHub Actions
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -26,18 +12,14 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import requests
 
-# --- Configuration --------------------------------------------------------
 
-# Nice = terrain d'analyse principal ; Barcelone = siege de YEGO, sert de point de comparaison.
 CITIES = ["nice", "barcelona"]
 
 
 def base_url(city: str) -> str:
     return f"https://services.rideyego.com/gbfs/2-3/{city}/en"
 
-# Flux dynamique : capture a chaque snapshot.
 DYNAMIC_FEED = "free_bike_status"
-# Flux (quasi) statiques : captures une fois au demarrage, puis 1x/jour.
 STATIC_FEEDS = ["system_information", "vehicle_types", "geofencing_zones", "system_pricing_plans"]
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -45,12 +27,11 @@ DATA_RAW = ROOT / "data" / "raw"
 DATA_STATIC = ROOT / "data" / "static"
 LOG_DIR = ROOT / "logs"
 
-DEFAULT_INTERVAL = 120  # secondes (ttl du flux = 85 s)
+DEFAULT_INTERVAL = 120
 HTTP_TIMEOUT = 20
 HTTP_RETRIES = 3
-RETRY_BACKOFF = 5  # secondes
+RETRY_BACKOFF = 5
 
-# Champs qu'on garde pour chaque vehicule (schema stable du mart).
 BIKE_FIELDS = [
     "bike_id",
     "lat",
@@ -63,8 +44,6 @@ BIKE_FIELDS = [
     "pricing_plan_id",
     "last_reported",
 ]
-
-# --- Logging ---------------------------------------------------------------
 
 
 def setup_logging() -> logging.Logger:
@@ -85,11 +64,8 @@ def setup_logging() -> logging.Logger:
 
 log = setup_logging()
 
-# --- HTTP ------------------------------------------------------------------
-
 
 def fetch_json(url: str) -> dict | None:
-    """GET + parse JSON, avec retries. Renvoie None en cas d'echec total."""
     for attempt in range(1, HTTP_RETRIES + 1):
         try:
             r = requests.get(url, timeout=HTTP_TIMEOUT, headers={"User-Agent": "yego-nice-ops/1.0"})
@@ -103,11 +79,7 @@ def fetch_json(url: str) -> dict | None:
     return None
 
 
-# --- Capture ---------------------------------------------------------------
-
-
 def capture_snapshot(city: str) -> pathlib.Path | None:
-    """Capture un snapshot du flux dynamique. Renvoie le fichier ecrit (None si echec)."""
     snapshot_ts = int(time.time())
     payload = fetch_json(f"{base_url(city)}/{DYNAMIC_FEED}")
     if not payload:
@@ -119,7 +91,6 @@ def capture_snapshot(city: str) -> pathlib.Path | None:
         log.warning("%s snapshot %d : 0 vehicule dans le flux", city, snapshot_ts)
         return None
 
-    # Construction en colonnes (une ligne = un vehicule a cet instant).
     cols: dict[str, list] = {f: [] for f in BIKE_FIELDS}
     for b in bikes:
         for f in BIKE_FIELDS:
@@ -153,8 +124,6 @@ def capture_snapshot(city: str) -> pathlib.Path | None:
 
 
 def merge_files(paths: list[pathlib.Path]) -> None:
-    """Fusionne les snapshots d'une meme ville et d'un meme jour en un seul Parquet
-    (fbs_<premier>_<dernier>.parquet) : 24 fichiers par jour et par ville au lieu de 720."""
     by_folder: dict[pathlib.Path, list[pathlib.Path]] = {}
     for p in paths:
         by_folder.setdefault(p.parent, []).append(p)
@@ -171,12 +140,11 @@ def merge_files(paths: list[pathlib.Path]) -> None:
 
 
 def capture_static(city: str) -> None:
-    """Capture les flux statiques (system_information, vehicle_types, zones, pricing)."""
     day = dt.datetime.utcnow().strftime("%Y-%m-%d")
     out_dir = DATA_STATIC / f"city={city}" / f"date={day}"
     out_dir.mkdir(parents=True, exist_ok=True)
     for feed in STATIC_FEEDS:
-        if (out_dir / f"{feed}.json").exists():  # deja capture aujourd'hui
+        if (out_dir / f"{feed}.json").exists():
             continue
         payload = fetch_json(f"{base_url(city)}/{feed}")
         if payload:
@@ -193,9 +161,6 @@ def capture_all_static() -> None:
 
 def capture_all_snapshots() -> list[pathlib.Path]:
     return [p for p in (capture_snapshot(city) for city in CITIES) if p is not None]
-
-
-# --- Entree ----------------------------------------------------------------
 
 
 def main() -> None:
@@ -231,7 +196,6 @@ def main() -> None:
                 last_static_day = today
         except Exception as exc:  # noqa: BLE001 - la boucle ne doit jamais mourir
             log.error("erreur inattendue dans la boucle : %s", exc)
-        # Dort le temps restant pour tenir la cadence, sans deriver ni depasser l'echeance.
         pause = max(1, args.interval - (time.time() - start))
         if deadline is not None and time.time() + pause >= deadline:
             break

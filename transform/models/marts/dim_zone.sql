@@ -1,7 +1,3 @@
--- Une ligne = une zone de ~500 m. Le centre est recalcule a partir de l'identifiant de grille
--- (ville_i_j avec i = floor(lat / 0.0045), j = floor(lon / 0.0062)), donc toute zone citee
--- par un fait existe ici, meme sans vehicule disponible observe.
-
 with zone_ids as (
     select city, zone_id from {{ ref('fct_zone_hourly') }}
     union

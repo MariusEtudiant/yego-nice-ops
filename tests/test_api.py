@@ -1,5 +1,3 @@
-"""Tests de l'API sur les tables versionnees de data/bi."""
-
 from fastapi.testclient import TestClient
 
 from api.main import app

@@ -1,5 +1,3 @@
--- Une ligne = un snapshot (une ville, un instant). Sert au controle de completude de la collecte.
-
 with snapshots as (
     select
         city,

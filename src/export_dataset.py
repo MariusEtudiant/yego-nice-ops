@@ -1,10 +1,3 @@
-"""
-Exporte un jeu de donnees compact et versionnable : un Parquet par ville avec toutes les
-observations et leur track_id (le bike_id volatil, sans valeur analytique, n'est pas conserve).
-
-    python src/export_dataset.py   ->   data/compact/<ville>.parquet
-"""
-
 import pathlib
 
 import duckdb

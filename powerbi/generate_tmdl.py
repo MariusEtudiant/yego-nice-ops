@@ -1,14 +1,3 @@
-"""
-Genere le modele semantique Power BI (script TMDL) a partir des tables de data/bi/.
-
-    python powerbi/generate_tmdl.py   ->   powerbi/yego_fleet_model.tmdl
-
-Le script se colle dans la vue TMDL de Power BI Desktop (onglet TMDL, puis Appliquer) : il cree
-le parametre DataFolder, les six tables (requetes Power Query sur les fichiers Parquet), les
-relations du schema en etoile et les mesures DAX. Les types de colonnes viennent du schema
-Parquet, ils ne peuvent donc pas diverger des donnees.
-"""
-
 import pathlib
 import uuid
 
@@ -17,7 +6,7 @@ import duckdb
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BI = ROOT / "data" / "bi"
 OUT = ROOT / "powerbi" / "yego_fleet_model.tmdl"
-NS = uuid.UUID("6f1c2b0e-7a51-4c5e-9a39-0c8f3d2b1a10")  # lineage tags stables d'une generation a l'autre
+NS = uuid.UUID("6f1c2b0e-7a51-4c5e-9a39-0c8f3d2b1a10")
 
 TABLES = ["dim_city", "dim_zone", "dim_hour", "fct_fleet_hourly", "fct_zone_hourly", "fct_battery_swaps",
           "fct_battery_waits"]
@@ -25,7 +14,6 @@ TABLES = ["dim_city", "dim_zone", "dim_hour", "fct_fleet_hourly", "fct_zone_hour
 TYPES = {"VARCHAR": "string", "BIGINT": "int64", "INTEGER": "int64", "DOUBLE": "double", "BOOLEAN": "boolean",
          "TIMESTAMP": "dateTime", "DATE": "dateTime"}
 
-# Cles etrangeres : masquees dans les faits, on filtre par les dimensions.
 HIDDEN = {("fct_fleet_hourly", "city"), ("fct_fleet_hourly", "local_hour"), ("fct_zone_hourly", "city"),
           ("fct_zone_hourly", "zone_id"), ("fct_zone_hourly", "local_hour"), ("fct_battery_swaps", "city"),
           ("fct_battery_swaps", "zone_id"), ("fct_battery_swaps", "local_hour"), ("fct_battery_swaps", "track_id"),
@@ -47,7 +35,6 @@ RELATIONSHIPS = [
     ("fct_battery_waits", "start_hour", "dim_hour", "local_hour"),
 ]
 
-# (table d'accueil, nom, expression DAX, format)
 MEASURES = [
     ("fct_fleet_hourly", "Listed Scooters", "AVERAGE ( fct_fleet_hourly[avg_listed] )", "#,0"),
     ("fct_fleet_hourly", "Available Scooters", "AVERAGE ( fct_fleet_hourly[avg_available] )", "#,0"),

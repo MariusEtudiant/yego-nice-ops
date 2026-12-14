@@ -1,13 +1,3 @@
--- Une ligne = un sejour d'un vehicule a un emplacement (un track_id), du moment ou il apparait
--- dans le flux jusqu'a celui ou il en disparait.
---
--- Un vehicule disparait du flux quand il est loue (ou retire par les Operations) : la fin d'un
--- sejour est donc un DEPART, son debut une ARRIVEE.
---
--- Censure : un sejour deja en cours au debut de la collecte, ou juste apres un trou de collecte,
--- a une duree sous-estimee et une arrivee inconnue (left_censored). Symetriquement, un sejour
--- qui se termine sur un trou n'est pas un depart observe.
-
 with obs as (
     select *
     from {{ ref('stg_vehicle_snapshots') }}

@@ -1,11 +1,3 @@
-"""
-Indicateurs sur plusieurs jours, partages par la note francaise (build_report.py) et le rapport
-anglais (build_latex.py), pour que les deux documents donnent toujours les memes chiffres.
-
-Les moyennes "journee type" ne portent que sur les jours complets (collecte sur les 24 heures),
-pour ne pas sur-representer les heures des jours partiels.
-"""
-
 from __future__ import annotations
 
 import json
@@ -26,17 +18,13 @@ CITY = "nice"
 REPO_URL = "github.com/MariusEtudiant/yego-nice-ops"
 DISABLE_BATTERY_PCT = 15
 IDLE_HOURS = 24
-EVENING_HOURS = (16, 22)        # fenetre ou l'on cherche le pic de demande du soir
-MIDDAY_HOURS = (11, 15)         # desactivations de mi-journee
-LATE_HOURS = (19, 23)           # desactivations de soiree
-OUT_OF_AREA_MIN_HOURS = 24      # vehicule hors zone signale s'il y reste au moins 24 h
-
-
-# --- Acces aux donnees -----------------------------------------------------
+EVENING_HOURS = (16, 22)
+MIDDAY_HOURS = (11, 15)
+LATE_HOURS = (19, 23)
+OUT_OF_AREA_MIN_HOURS = 24
 
 
 def connect() -> duckdb.DuckDBPyConnection:
-    # Les vues staging lisent les Parquet en chemin relatif au dossier dbt.
     os.chdir(TRANSFORM)
     return duckdb.connect(str(DB_PATH), read_only=True)
 
@@ -46,8 +34,7 @@ def q(con, sql: str, **params) -> pd.DataFrame:
 
 
 def reverse_geocode(key: str, lat: float, lon: float, cache: dict, zoom: int = 16) -> str:
-    """Nom de lieu OpenStreetMap (Nominatim), mis en cache pour ne pas solliciter le service."""
-    if cache.get(key, key) != key:   # un echec precedent (nom = cle) est retente
+    if cache.get(key, key) != key:
         return cache[key]
     name = key
     try:
@@ -64,9 +51,9 @@ def reverse_geocode(key: str, lat: float, lon: float, cache: dict, zoom: int = 1
             if addr.get(k):
                 name = addr[k]
                 break
-        else:   # ex. Monaco : pays sans champ ville, on prend le premier element du nom affiche
+        else:
             name = r.json().get("display_name", key).split(",")[0].strip() or key
-        time.sleep(1.1)  # politique d'usage Nominatim : 1 requete / seconde
+        time.sleep(1.1)
     except Exception:  # noqa: BLE001 - un nom manquant ne doit pas bloquer le rapport
         pass
     cache[key] = name
@@ -74,7 +61,6 @@ def reverse_geocode(key: str, lat: float, lon: float, cache: dict, zoom: int = 1
 
 
 def zone_label(zone_id: str, lat: float, lon: float, cache: dict) -> str:
-    """Quartier, suivi de la commune quand la zone n'est pas a Nice (ex. Cagnes-sur-Mer)."""
     name = reverse_geocode(zone_id, lat, lon, cache)
     town = reverse_geocode(f"town_{zone_id}", lat, lon, cache, zoom=12)
     if town not in (CITY.title(), name, f"town_{zone_id}"):
@@ -83,7 +69,6 @@ def zone_label(zone_id: str, lat: float, lon: float, cache: dict) -> str:
 
 
 def dbt_test_summary() -> dict:
-    """Etat des tests du dernier dbt build (target/run_results.json)."""
     path = TRANSFORM / "target" / "run_results.json"
     summary = {"pass": 0, "warn": 0, "fail": 0}
     if path.exists():
@@ -93,11 +78,7 @@ def dbt_test_summary() -> dict:
     return summary
 
 
-# --- Indicateurs -----------------------------------------------------------
-
-
 def full_days(con, city: str) -> list:
-    """Jours dont la collecte couvre les 24 heures (au moins 95 % du nombre maximal de releves)."""
     d = q(con, """
         select cast(snapshot_at_local as date) as day, count(*) as n
         from stg_snapshots where city = $city group by 1 order by 1""", city=city)
@@ -106,7 +87,6 @@ def full_days(con, city: str) -> list:
 
 
 def hourly_table(con, city: str) -> pd.DataFrame:
-    """Une ligne par heure observee : etat de la flotte, departs, changements de batterie."""
     h = q(con, """
         with f as (select hour_local, n_snapshots, avg_listed, avg_available, avg_reserved,
                           avg_disabled_battery, avg_disabled_other
@@ -125,8 +105,6 @@ def hourly_table(con, city: str) -> pd.DataFrame:
 
 
 def evenings(h: pd.DataFrame, days: list) -> pd.DataFrame:
-    """Soir par soir : pic de demande entre 16h et 22h, file batterie au pic, part des changements
-    de batterie faits apres le pic. La nuit est rattachee au soir qui la precede (10h -> 10h)."""
     h = h.assign(evening=(h["hour_local"] - pd.Timedelta(hours=10)).dt.date)
     rows = []
     for ev, g in h.groupby("evening"):
@@ -157,8 +135,6 @@ def wait_stats(w: pd.DataFrame) -> pd.Series:
 
 
 def zone_balance(con, city: str, days: list, cache: dict) -> tuple[pd.DataFrame, pd.DataFrame, int]:
-    """Zones en tension (beaucoup de departs, peu de scooters) et en surplus, en moyenne par jour
-    complet, avec le nombre de jours ou la zone figure dans le top 10 des zones en tension."""
     d = q(con, """
         with n as (select cast(snapshot_at_local as date) d, count(*) n_snap
                    from stg_snapshots where city = $city group by 1),
@@ -177,7 +153,7 @@ def zone_balance(con, city: str, days: list, cache: dict) -> tuple[pd.DataFrame,
     d["rank"] = d.groupby("d")["pressure"].rank(ascending=False)
     z = d.groupby("zone_id").agg(lat=("lat", "mean"), lon=("lon", "mean"),
                                  stock=("stock", "sum"), dep=("dep", "sum")).reset_index()
-    z[["stock", "dep"]] = z[["stock", "dep"]] / len(days)       # moyenne par jour complet
+    z[["stock", "dep"]] = z[["stock", "dep"]] / len(days)
     z["pressure"] = z["dep"] / (z["stock"] + 1)
     z = z.merge(d[d["rank"] <= 10].groupby("zone_id").size().rename("days_top10").reset_index(),
                 on="zone_id", how="left").fillna({"days_top10": 0})
@@ -188,13 +164,11 @@ def zone_balance(con, city: str, days: list, cache: dict) -> tuple[pd.DataFrame,
                .sort_values(["dep", "stock"], ascending=[True, False]).head(8).copy())
     for df in (tension, surplus):
         df["name"] = [zone_label(i, la, lo, cache) for i, la, lo in zip(df.zone_id, df.lat, df.lon)]
-    # Deux zones voisines peuvent porter le meme nom : pas de quartier a la fois en tension et en surplus.
     surplus = surplus[~surplus["name"].isin(tension["name"])].head(3)
     return tension, surplus, len(days)
 
 
 def out_of_area(con, cache: dict) -> pd.DataFrame:
-    """Scooters immobiles hors de la zone de service pendant au moins un jour (hors point 0,0)."""
     o = q(con, f"""
         select city, round(lat, 3) lat, round(lon, 3) lon, count(distinct snapshot_ts) snaps,
                min(snapshot_at_local) first_seen, max(snapshot_at_local) last_seen,

@@ -1,5 +1,3 @@
--- Une ligne = une ville couverte par la collecte.
-
 select *
 from (values
     ('nice',      'Nice',      'France', 'Europe/Paris'),

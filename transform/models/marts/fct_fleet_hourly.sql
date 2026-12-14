@@ -1,9 +1,3 @@
--- Etat de la flotte par ville et par heure.
--- Le flux GBFS ne liste que les vehicules a l'arret : un vehicule en cours de location disparait
--- du flux. La baisse du nombre de vehicules listes est donc un proxy de l'usage.
--- Indisponibilite : 'battery' = desactive sous le seuil de batterie (file d'attente des
--- changements de batterie) ; 'other' = desactive avec une batterie correcte (maintenance, etc.).
-
 with per_snapshot as (
     select
         city,
